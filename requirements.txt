@@ -3,6 +3,7 @@ requests
 pyyaml
 # 拆解侧（本地必装）
 demucs
+torchcodec   # 新版 torchaudio 的 save() 依赖它落盘音频，demucs 分轨产物写不出来就是缺这个
 basic-pitch
 librosa
 pretty_midi

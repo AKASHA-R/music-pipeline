@@ -19,6 +19,7 @@ pip install -U pip
 ```bash
 pip install requests pyyaml           # 骨架依赖
 pip install demucs                    # 分轨
+pip install torchcodec                # demucs 落盘依赖，见下方说明
 pip install basic-pitch               # 旋律 -> MIDI
 pip install librosa                   # 调性 / chroma
 pip install pretty_midi mido          # MIDI 读写（basic-pitch 也会带 pretty_midi）
@@ -26,6 +27,12 @@ pip install pretty_midi mido          # MIDI 读写（basic-pitch 也会带 pret
 
 Demucs 首次运行会自动下载 htdemucs 权重（几百 MB），需联网一次。
 之后离线可用。Mac 上默认能用 MPS；某些算子会回退 CPU，速度可接受。
+
+> **实测踩过的坑**：装完 demucs 直接跑会在保存音频那一步报
+> `ImportError: TorchCodec is required for save_with_torchcodec`——
+> 新版 torchaudio 的 `save()` 把落盘音频这一步委托给了 torchcodec，
+> 不是 demucs 或 torchaudio 自己内置的。`pip install torchcodec` 即可，
+> 已经补进 `requirements.txt`。
 
 ## 2. madmom（BPM / downbeat / 和弦）—— 重点看这节
 
@@ -78,7 +85,7 @@ Mac 用它的 macOS 脚本（自动走 MLX 后端）。关键点：
 
 ```bash
 # 拆解侧是否就绪
-python -c "import demucs, basic_pitch, librosa, requests, yaml; print('core ok')"
+python -c "import demucs, torchcodec, basic_pitch, librosa, requests, yaml; print('core ok')"
 # 数据契约与编排是否就绪（不碰重依赖）
 python -m scripts.pipeline status --project /tmp/nonexistent 2>/dev/null || echo "cli ok"
 ```
