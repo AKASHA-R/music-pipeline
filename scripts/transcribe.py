@@ -51,8 +51,10 @@ def _madmom_rhythm(audio_path: Path) -> dict[str, Any]:
         from madmom.features.downbeats import (
             RNNDownBeatProcessor, DBNDownBeatTrackingProcessor
         )
-    except ImportError:
-        print("[transcribe] 未安装 madmom，跳过节奏分析（见 references/install.md 的坑）。")
+    except Exception as e:
+        # 不只捕获 ImportError：madmom 的 Cython 扩展在 numpy ABI 不兼容时，
+        # import 期可能抛 AttributeError/ValueError 等其他异常，同样应降级而非崩链路。
+        print(f"[transcribe] madmom 不可用，跳过节奏分析：{e}（见 references/install.md 的坑）。")
         return {}
     try:
         act = RNNDownBeatProcessor()(str(audio_path))
@@ -80,7 +82,8 @@ def _madmom_chords(audio_path: Path) -> list[dict[str, Any]]:
             DeepChromaChordRecognitionProcessor
         )
         from madmom.audio.chroma import DeepChromaProcessor
-    except ImportError:
+    except Exception as e:
+        print(f"[transcribe] madmom 不可用，跳过和弦识别：{e}（见 references/install.md 的坑）。")
         return []
     try:
         dcp = DeepChromaProcessor()

@@ -76,7 +76,13 @@ def run(
     cmd.append(str(src))
 
     print(f"[separate] {' '.join(cmd)}")
-    subprocess.run(cmd, check=True)
+    try:
+        subprocess.run(cmd, check=True)
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(
+            f"Demucs 运行失败（退出码 {e.returncode}）。检查上面的日志"
+            f"（常见原因：权重下载中断、内存不足、输入音频损坏）。"
+        ) from e
 
     # 把嵌套目录里的 stem 拍平到 project/stems/
     track = src.stem
@@ -86,12 +92,16 @@ def run(
         candidates = list((raw_out / model).glob("*"))
         if candidates:
             produced = candidates[0]
-    for stem in STEMS:
-        srcf = produced / f"{stem}.wav"
-        if srcf.exists():
-            dstf = stems_dir / f"{stem}.wav"
-            shutil.copy2(srcf, dstf)
-            m.stems[stem] = C.rel(m, dstf)
+    # 不写死 stem 名单：不同模型（htdemucs 4-stem / htdemucs_6s 含 guitar/piano）
+    # 产出的轨道数量不同，扫一遍实际产出的 wav 全部拷贝，避免非默认模型的音轨被静默丢弃。
+    produced_wavs = sorted(produced.glob("*.wav")) if produced.exists() else []
+    unexpected = [f.stem for f in produced_wavs if f.stem not in STEMS]
+    if unexpected:
+        print(f"[separate] 检测到默认名单之外的音轨（model={model}）：{unexpected}，一并拷贝。")
+    for srcf in produced_wavs:
+        dstf = stems_dir / srcf.name
+        shutil.copy2(srcf, dstf)
+        m.stems[srcf.stem] = C.rel(m, dstf)
 
     shutil.rmtree(raw_out, ignore_errors=True)
 

@@ -109,21 +109,27 @@ class HTTPBackend(GenerationBackend):
             payload.update(params)   # LoRA 路径、seed、steps、cfg 等透传
 
         url = self.base_url + self.generate_path
-        resp = requests.post(url, json=payload, headers=self._headers(), timeout=self.timeout)
-        resp.raise_for_status()
+        try:
+            resp = requests.post(url, json=payload, headers=self._headers(), timeout=self.timeout)
+            resp.raise_for_status()
 
-        mode = self.response_cfg.get("mode", "bytes")
-        if mode == "bytes":
-            out_path.write_bytes(resp.content)
-        elif mode == "url":
-            audio_url = _dig(resp.json(), self.response_cfg["audio_field"])
-            self._download(audio_url, out_path)
-        elif mode == "poll":
-            job_id = _dig(resp.json(), self.response_cfg["job_field"])
-            audio_url = self._poll(job_id)
-            self._download(audio_url, out_path)
-        else:
-            raise ValueError(f"未知 response.mode: {mode}")
+            mode = self.response_cfg.get("mode", "bytes")
+            if mode == "bytes":
+                out_path.write_bytes(resp.content)
+            elif mode == "url":
+                audio_url = _dig(resp.json(), self.response_cfg["audio_field"])
+                self._download(audio_url, out_path)
+            elif mode == "poll":
+                job_id = _dig(resp.json(), self.response_cfg["job_field"])
+                audio_url = self._poll(job_id)
+                self._download(audio_url, out_path)
+            else:
+                raise ValueError(f"未知 response.mode: {mode}")
+        except (requests.exceptions.RequestException, TimeoutError) as e:
+            # 网络/超时/HTTP错误在首次接后端时几乎是预期会发生的事（field_map对不上、
+            # endpoint未启动等），统一转成 RuntimeError 走 pipeline.py 的友好错误提示，
+            # 而不是把 requests 的裸堆栈甩给用户。
+            raise RuntimeError(f"生成后端 '{self.name}' 请求失败：{e}") from e
 
         if not out_path.exists() or out_path.stat().st_size == 0:
             raise RuntimeError(f"生成失败：{out_path} 为空。检查 endpoint 与 field_map。")
