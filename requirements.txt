@@ -1,0 +1,12 @@
+# 骨架
+requests
+pyyaml
+# 拆解侧（本地必装）
+demucs
+basic-pitch
+librosa
+pretty_midi
+mido
+# 节奏/和弦（见 references/install.md，装不上可跳过，链路容错）
+#   numpy<2 与 madmom 建议单独环境；不写死在这里以免污染
+# git+https://github.com/CPJKU/madmom.git

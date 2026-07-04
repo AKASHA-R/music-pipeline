@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+config/backends.yaml
+_demucs_raw/
+*.wav
+*.mid
+*.mp3
+song.json
+midi/
+stems/

@@ -1,0 +1,64 @@
+# ============================================================================
+# 生成后端配置。cp 成 backends.yaml 后按你的实际 endpoint 填写。
+# 本地 ACE-Step 和云端都是 HTTP，只是 base_url 和字段映射不同。
+# 切换本地/云端 = 改 default 一行，链路代码不动。
+# ============================================================================
+
+default: acestep_local
+
+backends:
+
+  # --- 本地 ACE-Step ---------------------------------------------------------
+  # 先在另一个终端启动它自带的 API server：
+  #   ./start_api_server_macos.sh      # 会自动用 MLX 后端
+  # 然后确认端口。字段名以 http://localhost:8001/docs 的实际 schema 为准，
+  # 下面 field_map 是示例，第一次接的时候按实际改。
+  acestep_local:
+    type: http
+    base_url: "http://localhost:8001"
+    generate_path: "/generate"          # ← 按实际 API 改
+    timeout: 900
+    field_map:
+      prompt: "caption"                 # ACE-Step 里文本描述叫 caption（示例）
+      reference: "src_audio"            # cover/repaint 的源音频字段（示例）
+      duration: "duration"
+    extra:
+      # 走 2B turbo 档（24GB Mac 的舒适档）。字段名按实际 API 对齐。
+      config_path: "acestep-v15-turbo"
+    response:
+      mode: "bytes"                     # 若返回的是 url/job，改成 url/poll
+
+  # --- 云端（示例：自建 RunPod / DigitalOcean GPU 实例）----------------------
+  # 太慢就切到这里：default 改成 cloud_runpod 即可。
+  cloud_runpod:
+    type: http
+    base_url: "https://YOUR-RUNPOD-ENDPOINT"
+    generate_path: "/generate"
+    api_key: null                       # 需要就填
+    timeout: 600
+    field_map:
+      prompt: "caption"
+      reference: "src_audio"
+      duration: "duration"
+    extra:
+      config_path: "acestep-v15-xl-turbo"   # 云端有大显存，可上 XL
+    response:
+      mode: "poll"                      # 云端常是异步：先返回 job_id 再轮询
+      job_field: "id"
+      audio_field: "output.audio_url"
+      poll_path: "/status/{job_id}"
+      poll_interval: 3
+
+  # --- 云端托管 API（示例：WaveSpeedAI 这类现成服务）------------------------
+  cloud_managed:
+    type: http
+    base_url: "https://api.wavespeed.ai"
+    generate_path: "/generate"
+    api_key: "PUT_YOUR_KEY_HERE"
+    timeout: 600
+    field_map:
+      prompt: "prompt"
+      duration: "duration"
+    response:
+      mode: "url"
+      audio_field: "data.url"
