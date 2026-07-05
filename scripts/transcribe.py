@@ -45,6 +45,45 @@ def _basic_pitch_to_midi(audio_path: Path, midi_out: Path) -> bool:
     return True
 
 
+# --------------------------------------------- 人声音域实验（分支：单独扒人声MIDI）
+# 用户反馈 vocals.mid 有音高误判（听感上"一个音被识别成另一个音"，像八度/大跳误判）。
+# Basic Pitch 默认不限制搜索音域，强谐波泛音偶尔会被判成基波，产生越界的离群音符。
+# 用已跑出的真实用户音频 baseline（732 音符）核对过：主体 85.5% 落在 C4–B5，
+# 两端离群点（明显不可能是人声基频/偏高谐波）合计约 3.1%。下面这两个常量把
+# Basic Pitch 的候选音符搜索范围收紧到人声合理音域，只做这一个变量的实验：
+# 其余参数（onset/frame 阈值、minimum_note_length、melodia_trick）保持库默认，
+# 方便判断到底是不是音域限制在起作用。
+#   注意：这是"删除落在区间外的候选音符"的机制，不是"把区间内的八度误判纠正
+#   回正确音高"的机制——如果错音本身就落在合理音域以内，这个改动帮不上忙。
+VOCAL_MIN_FREQ_HZ = 65.41    # C2，留安全余量；排除 baseline 里 E1 一类离群音符
+VOCAL_MAX_FREQ_HZ = 1046.50  # C6，覆盖花腔女高音常规上限；排除 baseline 里 G#6 一类离群音符
+
+
+def _vocal_pitch_to_midi(audio_path: Path, midi_out: Path) -> bool:
+    """人声专用（实验分支）：在 _basic_pitch_to_midi 基础上只多传
+    minimum_frequency/maximum_frequency，把候选音符收紧到人声合理音域。
+    与 _basic_pitch_to_midi 并行产出，不替换它，供人工 A/B 对比。"""
+    try:
+        from basic_pitch.inference import predict
+        from basic_pitch import ICASSP_2022_MODEL_PATH
+    except ImportError:
+        raise RuntimeError(
+            "未安装 basic-pitch。请 `pip install basic-pitch`（见 references/install.md）。"
+        )
+    try:
+        model_output, midi_data, note_events = predict(
+            str(audio_path), ICASSP_2022_MODEL_PATH,
+            minimum_frequency=VOCAL_MIN_FREQ_HZ,
+            maximum_frequency=VOCAL_MAX_FREQ_HZ,
+        )
+    except Exception as e:  # 与 _basic_pitch_to_midi 保持一致的容错模式
+        print(f"[transcribe] Basic Pitch（人声音域收紧版）在 {audio_path.name} 上失败：{e}")
+        return False
+    midi_out.parent.mkdir(parents=True, exist_ok=True)
+    midi_data.write(str(midi_out))
+    return True
+
+
 # ---------------------------------------------------------------- BPM / 小节线
 def _madmom_rhythm(audio_path: Path) -> dict[str, Any]:
     try:
@@ -148,6 +187,13 @@ def run(
         midi_out = midi_dir / f"{stem}.mid"
         if _basic_pitch_to_midi(audio, midi_out):
             m.midi[stem] = C.rel(m, midi_out)
+
+        # 【实验分支】vocals 额外跑一版音域收紧的 Basic Pitch，产出 vocals_tuned.mid
+        # 供人工 A/B；不覆盖上面的基线 vocals.mid，bass/other 完全不受影响。
+        if stem == "vocals":
+            tuned_out = midi_dir / "vocals_tuned.mid"
+            if _vocal_pitch_to_midi(audio, tuned_out):
+                m.midi["vocals_tuned"] = C.rel(m, tuned_out)
 
     # 2) 节奏：优先用 drums 轨（律动最清晰），没有就用混音/其他轨
     rhythm_audio = None
